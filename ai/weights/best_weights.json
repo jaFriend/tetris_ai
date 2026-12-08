@@ -1,0 +1,29 @@
+{
+  "weights": {
+    "lines_cleared": -0.174867,
+    "aggregate_height": -0.656191,
+    "max_height": 0.251677,
+    "holes": -0.587449,
+    "bumpiness": 0.090553,
+    "wells": -0.204475,
+    "row_transitions": -0.283528
+  },
+  "validation_fitness": 397.6,
+  "validation_avg_lines": 397.6,
+  "validation_avg_score": 16728.0,
+  "config": {
+    "population_size": 40,
+    "generations": 15,
+    "games_per_eval": 5,
+    "max_pieces": 1000,
+    "fitness": "lines",
+    "elite_count": 2,
+    "tournament_size": 5,
+    "mutation_rate": 0.2,
+    "mutation_strength": 0.2,
+    "seed": 0,
+    "workers": null,
+    "validation_games": 10,
+    "finalists": 5
+  }
+}

@@ -49,3 +49,6 @@ crash.txt
 .idea/
 *.swp
 *.swo
+
+# AI training checkpoints
+ai/weights/checkpoint.json
