@@ -1,6 +1,6 @@
-"""Watch the AI play in the terminal (no Pygame needed).
+"""Watch the AI play right in the terminal (no Pygame needed).
 
-    python watch_ai.py                 # trained weights if present, else hand picked
+    python watch_ai.py                 # uses trained weights if we have them, otherwise hand picked
     python watch_ai.py --delay 0.02 --pieces 300 --lookahead
 """
 

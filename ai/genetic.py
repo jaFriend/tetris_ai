@@ -1,17 +1,17 @@
-"""Genetic algorithm that evolves the weights of the evaluation function.
+"""Genetic algorithm that learns the weights for the evaluation function.
 
-Each individual is a list of weights, one per board feature. An individual's
-fitness is how well a TetrisAgent with those weights plays a few games. Every
-generation:
+Each individual is just a list of weights, one for each board feature. Its
+fitness is how well a TetrisAgent with those weights plays a few games.
+Every generation goes like this
 
-  1. Every individual plays the same set of seeded games (fair comparison).
-  2. The best few (elites) are copied to the next generation unchanged.
-  3. The rest of the next generation is bred: two parents are picked by
-     tournament selection, combined with a fitness weighted average
-     (crossover), then randomly nudged (mutation).
+  1. Everyone plays the same seeded games so it's fair.
+  2. The top few (elites) get copied into the next generation as is.
+  3. The rest are bred. Two parents get picked with tournament selection,
+     mixed with a fitness weighted average (crossover), and then randomly
+     nudged a little (mutation).
 
-New seeds are used each generation so the AI learns to play Tetris in general
-instead of memorizing one piece sequence.
+We use new seeds every generation so it actually learns Tetris and doesn't
+just memorize one piece order.
 """
 
 import csv
@@ -28,10 +28,10 @@ from ai.board import FEATURE_NAMES, NUM_FEATURES
 from ai.simulator import play_game
 
 class TrainingStopped(Exception):
-    """Raised inside train() when should_stop() returns True."""
+    """Gets raised inside train() when should_stop() comes back True."""
 
 
-# Seeds used to pick the final champion. Training seeds never overlap these.
+# seeds for picking the final champion, training never uses these
 VALIDATION_SEED_START = 1_000_000
 
 
@@ -41,13 +41,13 @@ class GAConfig:
     generations: int = 15
     games_per_eval: int = 5
     max_pieces: int = 1000
-    fitness: str = "lines"          # "lines" (survive and clear) or "score" (chase tetrises)
+    fitness: str = "lines"          # "lines" to survive and clear, or "score" to go for tetrises
     elite_count: int = 2
     tournament_size: int = 5
     mutation_rate: float = 0.2      # chance each weight gets nudged
-    mutation_strength: float = 0.2  # size of the nudge
+    mutation_strength: float = 0.2  # how big the nudge is
     seed: int = 0
-    workers: int | None = None      # None = use every CPU core
+    workers: int | None = None      # None means use every CPU core
     validation_games: int = 10
     finalists: int = 5
 
@@ -73,13 +73,11 @@ class GenerationStats:
     seconds: float
 
 
-# ---------------------------------------------------------------------------
 # Weight helpers
-# ---------------------------------------------------------------------------
 
 def normalize(weights: list[float]) -> list[float]:
-    """Scale to length 1. Only the direction of the weight vector matters for
-    picking moves, so this keeps weights from drifting to huge values."""
+    """Scales the weights to length 1. Only the direction of the weights matters
+    for picking moves, so this keeps them from blowing up to huge numbers."""
     length = math.sqrt(sum(w * w for w in weights))
     if length == 0:
         return [1.0 / math.sqrt(len(weights))] * len(weights)
@@ -91,7 +89,7 @@ def random_weights(rng: random.Random) -> list[float]:
 
 
 def crossover(a: Individual, b: Individual) -> list[float]:
-    """Weighted average of two parents, leaning toward the fitter one."""
+    """Weighted average of two parents, leaning toward whichever one did better."""
     fa, fb = max(a.fitness, 0.0), max(b.fitness, 0.0)
     if fa + fb == 0:
         fa = fb = 1.0
@@ -110,12 +108,10 @@ def tournament(population: list[Individual], rng: random.Random, size: int) -> I
     return max(contestants, key=lambda ind: ind.fitness)
 
 
-# ---------------------------------------------------------------------------
-# Fitness (top level function so worker processes can run it)
-# ---------------------------------------------------------------------------
+# Fitness (has to be a top level function so the worker processes can run it)
 
 def evaluate_weights(args: tuple[list[float], list[int], int, str]) -> tuple[float, float, float, float]:
-    """Play one game per seed. Returns (fitness, avg lines, avg score, avg pieces)."""
+    """Plays one game per seed. Gives back (fitness, avg lines, avg score, avg pieces)."""
     weights, seeds, max_pieces, fitness_kind = args
     agent = TetrisAgent(weights)
     results = [play_game(agent, seed=s, max_pieces=max_pieces) for s in seeds]
@@ -127,9 +123,7 @@ def evaluate_weights(args: tuple[list[float], list[int], int, str]) -> tuple[flo
     return fitness, avg_lines, avg_score, avg_pieces
 
 
-# ---------------------------------------------------------------------------
 # Training loop
-# ---------------------------------------------------------------------------
 
 @dataclass
 class GeneticTrainer:
@@ -144,7 +138,7 @@ class GeneticTrainer:
         self.population: list[Individual] = []
         self.start_generation = 0
 
-    # -- checkpointing so long runs can be stopped and resumed ---------------
+    # checkpoints so long runs can be stopped and picked back up
 
     @property
     def checkpoint_path(self) -> Path:
@@ -170,7 +164,7 @@ class GeneticTrainer:
         self.history = [GenerationStats(**s) for s in data["history"]]
         return True
 
-    # -- main loop -----------------------------------------------------------
+    # main loop
 
     def evaluate_population(self, pool, seeds: list[int], should_stop=None):
         cfg = self.config
@@ -202,11 +196,11 @@ class GeneticTrainer:
 
     def train(self, resume: bool = False, log=print, on_generation=None,
               should_stop=None) -> Individual | None:
-        """Run the whole training loop.
+        """Runs the whole training loop.
 
-        on_generation(stats) is called after every generation (the Train AI screen
-        uses it to update the graph). should_stop() is checked while training; if it
-        returns True, training stops early and this returns None.
+        on_generation(stats) gets called after every generation, which is how the
+        Train AI screen updates its graph. should_stop() gets checked while training,
+        and if it says True we stop early and return None.
         """
         cfg = self.config
         if not (resume and self.load_checkpoint()):
@@ -257,8 +251,8 @@ class GeneticTrainer:
         return champion
 
     def pick_champion(self, pool, log) -> Individual:
-        """Re-test the top few on unseen validation seeds and keep the best.
-        This filters out individuals that just got lucky piece sequences."""
+        """Retests the top few on validation seeds they've never seen and keeps the best.
+        This weeds out ones that just got lucky with their pieces."""
         cfg = self.config
         finalists = sorted(self.population, key=lambda i: i.fitness, reverse=True)[:cfg.finalists]
         seeds = [VALIDATION_SEED_START + i for i in range(cfg.validation_games)]
@@ -271,7 +265,7 @@ class GeneticTrainer:
             f"avg lines {champion.avg_lines:.1f}")
         return champion
 
-    # -- output files ----------------------------------------------------------
+    # output files
 
     def write_history_csv(self):
         path = self.out_dir / "training_history.csv"

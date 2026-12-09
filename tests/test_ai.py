@@ -1,4 +1,4 @@
-"""Run with:  python -m unittest discover tests"""
+"""Run these with   python -m unittest discover tests"""
 
 import tempfile
 import unittest
@@ -49,8 +49,8 @@ class TestBoard(unittest.TestCase):
         self.assertEqual(feature(board, "aggregate_height"), 8)
 
     def test_out_of_bounds_is_illegal(self):
-        self.assertIsNone(drop(empty_board(), I, 0, BOARD_WIDTH - 3))  # flat I is 4 wide
-        self.assertIsNone(drop(empty_board(), O, 5, 0))                  # O has one rotation
+        self.assertIsNone(drop(empty_board(), I, 0, BOARD_WIDTH - 3))  # a flat I is 4 wide so it doesn't fit there
+        self.assertIsNone(drop(empty_board(), O, 5, 0))                  # O only has one rotation
 
     def test_line_clear(self):
         board = empty_board()
@@ -70,7 +70,7 @@ class TestBoard(unittest.TestCase):
 
     def test_holes_and_bumpiness(self):
         board = empty_board()
-        board[BOARD_HEIGHT - 3][0] = 1  # column 0 height 3 with 2 holes under it
+        board[BOARD_HEIGHT - 3][0] = 1  # column 0 is 3 tall with 2 holes under it
         self.assertEqual(feature(board, "holes"), 2)
         self.assertEqual(feature(board, "max_height"), 3)
         self.assertEqual(feature(board, "bumpiness"), 3)
@@ -80,7 +80,7 @@ class TestBoard(unittest.TestCase):
         for c in range(1, BOARD_WIDTH):
             for r in range(BOARD_HEIGHT - 3, BOARD_HEIGHT):
                 board[r][c] = 1
-        # column 0 is a 3 deep well against the wall
+        # column 0 is a well 3 deep against the wall
         self.assertEqual(feature(board, "wells"), 3)
 
     def test_top_out(self):
@@ -157,7 +157,7 @@ class TestDQN(unittest.TestCase):
         net.lr = 1.0
         net.t = 0
         net.train_step(X, y)
-        # first Adam step moves each weight by lr * sign(gradient)
+        # Adam's first step moves each weight by lr times the sign of the gradient
         self.assertAlmostEqual(before - net.W[0][1, 2], np.sign(numeric), places=4)
 
     def test_network_can_fit(self):

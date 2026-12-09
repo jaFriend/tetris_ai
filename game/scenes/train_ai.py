@@ -1,16 +1,15 @@
 """Train AI screen.
 
-Left side: the current AI plays Tetris live, so you can watch it improve.
-Right side: a live graph of training progress.
+Left side has the AI playing live so you can watch it get better.
+Right side has a live graph of how training is going.
 
-Three modes (Mode button):
+The Mode button switches between
   GA Full   genetic algorithm, 15 generations (same as train.py)
-  GA Quick  genetic algorithm, 10 smaller generations for a short demo
+  GA Quick  genetic algorithm, 10 smaller generations for a quick demo
   DQN       Deep Q Learning, 2000 training games (same as train_dqn.py)
 
-Genetic algorithm training runs on a background thread that uses worker
-processes. Deep Q Learning runs in its own process. Either way the window
-never freezes.
+The genetic algorithm trains on a background thread that uses worker processes,
+and Deep Q Learning gets its own process. Either way the window doesn't freeze.
 """
 
 import csv
@@ -45,10 +44,10 @@ AVG_COLOR = (240, 160, 70)
 GRID_COLOR = (44, 52, 70)
 MUTED_TEXT = (150, 162, 180)
 
-SPEEDS = [2, 6, 15, 40, 150]  # pieces per second on the demo board
+SPEEDS = [2, 6, 15, 40, 150]  # how many pieces per second the demo board plays
 
 MODES = {
-    "GA Full": GAConfig(),  # 15 generations, population 40, 5 games of 1000 pieces
+    "GA Full": GAConfig(),  # 15 generations, 40 AIs, 5 games of 1000 pieces each
     "GA Quick": GAConfig(population_size=20, generations=10, games_per_eval=2, max_pieces=500),
     "DQN": DQNConfig(),     # 2000 training games
 }
@@ -64,7 +63,7 @@ def is_dqn(mode: str) -> bool:
 
 
 def _dqn_process(config: DQNConfig, out_dir: str, messages, stop_event):
-    """Runs in its own process so heavy training never slows the window down."""
+    """Runs in a separate process so heavy training never makes the window lag."""
     try:
         trainer = DQNTrainer(config, out_dir)
         network = trainer.train(
@@ -78,7 +77,7 @@ def _dqn_process(config: DQNConfig, out_dir: str, messages, stop_event):
 
 
 class DemoGame:
-    """A headless game the screen steps through a few pieces at a time."""
+    """A game with no graphics that the screen steps through a few pieces at a time."""
 
     def __init__(self, agent, label: str, seed: int | None = None):
         self.agent = agent
@@ -125,8 +124,8 @@ class TrainAIScene:
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
         self.process: mp.Process | None = None
-        self.history: list[dict] = []  # each: x, best, avg, extra
-        self.history_mode = "GA Full"  # which mode the plotted history came from
+        self.history: list[dict] = []  # each point has x, best, avg, and extra
+        self.history_mode = "GA Full"  # which mode the graph data came from
         self.status = "Press Start Training. Before training the AI has random weights."
         self.mode = "GA Full"
         self.speed_index = 1
@@ -135,7 +134,7 @@ class TrainAIScene:
         self.train_finished_in: float | None = None
         self.demo = DemoGame(TetrisAgent(random_weights(random.Random(7))), "Untrained AI (random weights)")
 
-    # ------------------------------------------------------------------ setup
+    # setup
 
     def on_enter(self):
         h, pad = 50, 15
@@ -168,7 +167,7 @@ class TrainAIScene:
     def _speed_text(self):
         return f"Speed: {SPEEDS[self.speed_index]}/s"
 
-    # --------------------------------------------------------------- training
+    # training
 
     def _training_running(self) -> bool:
         return ((self.thread is not None and self.thread.is_alive())
@@ -219,7 +218,7 @@ class TrainAIScene:
                 should_stop=self.stop_event.is_set,
             )
             self.messages.put(("stopped", None) if champion is None else ("done", champion))
-        except Exception as e:  # show it on screen instead of failing silently
+        except Exception as e:  # show the error on screen instead of failing quietly
             self.messages.put(("error", repr(e)))
 
     def _next_message(self):
@@ -307,7 +306,7 @@ class TrainAIScene:
             self.status = "Showing the saved genetic algorithm run from ai/weights/."
         self.history_mode = self.mode
 
-    # ---------------------------------------------------------------- events
+    # events
 
     def handle_event(self, event: pygame.event.Event):
         self.ui_manager.process_events(event)
@@ -344,7 +343,7 @@ class TrainAIScene:
         self.ui_manager.update(delta_time)
         self._poll_training()
 
-        # restart the demo shortly after a game over
+        # restart the demo a little after a game over
         if self.demo.game_over_at is not None:
             if time.perf_counter() - self.demo.game_over_at > 1.5:
                 self.demo.restart()
@@ -356,7 +355,7 @@ class TrainAIScene:
         for _ in range(steps):
             self.demo.step()
 
-    # --------------------------------------------------------------- drawing
+    # drawing
 
     def draw(self, screen: pygame.Surface):
         screen.fill(self.app.background_color)
@@ -508,7 +507,7 @@ class TrainAIScene:
 
 
 def _nice_step(value: float) -> int:
-    """Round a gridline step up to a clean whole number like 5, 10, 25, 50, 60, 100."""
+    """Rounds a gridline step up to a clean number like 5, 10, 25, 50, 60, or 100."""
     magnitude = 10 ** (len(str(max(int(value), 1))) - 1)
     for m in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
         if value <= m * magnitude:

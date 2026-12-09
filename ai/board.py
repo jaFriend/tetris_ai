@@ -1,9 +1,9 @@
-"""Board logic the AI needs: dropping a piece, clearing lines, and measuring a board.
+"""Board stuff the AI needs. Dropping pieces, clearing lines, and measuring boards.
 
-A board is the same format TetrisGame uses: a list of 20 rows, each a list of
-10 ints. Row 0 is the top. 0 means empty, any other number is a filled cell.
+A board is the same format TetrisGame uses, 20 rows of 10 ints. Row 0 is the
+top, 0 means empty and anything else is a filled cell.
 
-Everything here is pure Python with no Pygame, so it runs fast and headless.
+No Pygame in here at all, so it runs fast without a window.
 """
 
 from dataclasses import dataclass
@@ -20,10 +20,8 @@ def empty_board() -> Board:
     return [[0] * BOARD_WIDTH for _ in range(BOARD_HEIGHT)]
 
 
-# ---------------------------------------------------------------------------
-# Precomputed info about every rotation of every piece so the move search
-# does not have to rescan the shape grids thousands of times per game.
-# ---------------------------------------------------------------------------
+# We precompute info about every rotation ahead of time so the move search
+# doesn't have to rescan the shape grids thousands of times every game
 
 @dataclass(frozen=True)
 class RotationInfo:
@@ -31,7 +29,7 @@ class RotationInfo:
     width: int
     height: int
     cells: tuple[tuple[int, int, int], ...]   # (row offset, col offset, value)
-    bottoms: tuple[int, ...]                  # lowest filled row offset in each shape column
+    bottoms: tuple[int, ...]                  # lowest filled cell in each column of the shape
 
 
 def _rotation_info(shape: Shape) -> RotationInfo:
@@ -55,12 +53,10 @@ ROTATION_INFO: dict[int, list[RotationInfo]] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Placement
-# ---------------------------------------------------------------------------
+# Placing pieces
 
 def column_tops(board: Board) -> list[int]:
-    """Row index of the highest filled cell in each column (BOARD_HEIGHT if empty)."""
+    """Row of the highest filled cell in each column (BOARD_HEIGHT if the column is empty)."""
     tops = []
     for c in range(BOARD_WIDTH):
         top = BOARD_HEIGHT
@@ -73,16 +69,16 @@ def column_tops(board: Board) -> list[int]:
 
 
 def landing_row(tops: list[int], info: RotationInfo, column: int) -> int:
-    """Row where the top of the shape ends up after a straight hard drop.
+    """Finds the row where the top of the shape lands after a straight hard drop.
 
-    Returns a negative number if the piece would stick out of the top of the
-    board, which means that placement is not possible (game over).
+    If it comes back negative the piece would stick out the top, so that spot
+    isn't possible (game over).
     """
     return min(tops[column + j] - 1 - info.bottoms[j] for j in range(info.width))
 
 
 def clear_lines(board: Board) -> tuple[Board, int]:
-    """Remove full rows and add empty rows on top. Returns (new board, lines cleared)."""
+    """Removes full rows and adds empty ones on top. Gives back (new board, lines cleared)."""
     kept = [row for row in board if not all(row)]
     cleared = BOARD_HEIGHT - len(kept)
     if cleared:
@@ -91,7 +87,7 @@ def clear_lines(board: Board) -> tuple[Board, int]:
 
 
 def place(board: Board, info: RotationInfo, column: int, row: int) -> tuple[Board, int]:
-    """Copy the board, stamp the shape at (row, column), and clear any full lines."""
+    """Copies the board, puts the shape at (row, column), and clears any full lines."""
     new_board = [r[:] for r in board]
     for dr, dc, value in info.cells:
         new_board[row + dr][column + dc] = value
@@ -99,9 +95,9 @@ def place(board: Board, info: RotationInfo, column: int, row: int) -> tuple[Boar
 
 
 def drop(board: Board, piece: int, rotation: int, column: int) -> tuple[Board, int] | None:
-    """Hard drop a piece with a given rotation index and left column.
+    """Hard drops a piece using a rotation index and left column.
 
-    Returns (new board, lines cleared), or None if the move is illegal or tops out.
+    Gives back (new board, lines cleared), or None if the move isn't allowed or tops out.
     """
     rotations = ROTATION_INFO[piece]
     if not 0 <= rotation < len(rotations):
@@ -115,25 +111,23 @@ def drop(board: Board, piece: int, rotation: int, column: int) -> tuple[Board, i
     return place(board, info, column, row)
 
 
-# ---------------------------------------------------------------------------
-# Board features used by the evaluation function
-# ---------------------------------------------------------------------------
+# Board features the evaluation function looks at
 
 FEATURE_NAMES: tuple[str, ...] = (
-    "lines_cleared",     # lines cleared by this move (good)
-    "aggregate_height",  # sum of all column heights
+    "lines_cleared",     # lines this move cleared (good)
+    "aggregate_height",  # all the column heights added up
     "max_height",        # tallest column
-    "holes",             # empty cells with a filled cell somewhere above them
-    "bumpiness",         # sum of height differences between neighboring columns
-    "wells",             # total depth of narrow gaps that only an I piece fits well
-    "row_transitions",   # filled/empty switches along each row, counting walls as filled
+    "holes",             # empty cells that have something filled above them
+    "bumpiness",         # how uneven the top is, height difference between neighbor columns
+    "wells",             # how deep the narrow gaps are (only an I piece really fits those)
+    "row_transitions",   # how many times each row switches between filled and empty, walls count as filled
 )
 
 NUM_FEATURES = len(FEATURE_NAMES)
 
 
 def board_features(board: Board, lines_cleared: int) -> list[float]:
-    """Measure a board after a move. Order matches FEATURE_NAMES."""
+    """Measures a board after a move. Same order as FEATURE_NAMES."""
     heights = []
     holes = 0
     for c in range(BOARD_WIDTH):
@@ -158,7 +152,7 @@ def board_features(board: Board, lines_cleared: int) -> list[float]:
         if depth > 0:
             wells += depth
 
-    # Only rows at or below the tallest column can have transitions.
+    # only rows at or below the tallest column can have any transitions
     row_transitions = 0
     for r in range(BOARD_HEIGHT - max_height, BOARD_HEIGHT):
         row = board[r]

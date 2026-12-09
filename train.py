@@ -1,14 +1,14 @@
-"""Train the Tetris AI with the genetic algorithm.
+"""Trains the Tetris AI with the genetic algorithm.
 
-Examples:
-    python train.py                              # default run
+Examples
+    python train.py                              # normal run
     python train.py --generations 40 --population 60
-    python train.py --fitness score              # chase tetrises instead of survival
-    python train.py --resume                     # continue a stopped run
+    python train.py --fitness score              # go for tetrises instead of surviving
+    python train.py --resume                     # pick up a run that got stopped
 
-Outputs go to ai/weights/ by default:
+Everything saves to ai/weights/ by default
     best_weights.json      the trained weights (the game loads this)
-    training_history.csv   best/avg/worst fitness per generation, for graphs
+    training_history.csv   best, avg, and worst fitness per generation for graphs
     checkpoint.json        lets you resume with --resume
 """
 

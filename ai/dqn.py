@@ -1,22 +1,24 @@
 """Deep Q Learning agent for Tetris.
 
-Instead of a fixed weighted sum of features (the genetic algorithm's approach),
-a small neural network learns how good a board is through reinforcement learning.
+The genetic algorithm learns weights for a fixed formula. This one is different,
+a small neural network figures out how good a board is on its own using
+reinforcement learning.
 
-How it works:
-  * The move search is the same as TetrisAgent: try every rotation and column.
-  * For each resulting board ("afterstate") the network predicts a value V,
-    meaning how much future reward to expect from that board.
-  * The agent picks the placement with the highest V. During training it
-    sometimes picks a random move instead (epsilon greedy exploration).
-  * Rewards: +1 for every piece placed, +lines^2 for line clears
-    (so 4 lines at once is worth far more than 4 singles), and -200 for topping out.
-  * Learning target (the Bellman equation):  V(board) = reward + gamma * V(next board)
-    Transitions are stored in a replay memory and the network is trained on
-    random batches from it.
+How it works
+  * Move search is the same as TetrisAgent, try every rotation and column.
+  * For each board we'd end up with (the "afterstate") the network predicts a
+    value V, basically how much reward it expects to get from there.
+  * The agent picks the spot with the highest V. While training it sometimes
+    picks a random move instead so it explores (epsilon greedy).
+  * Rewards are +1 for every piece placed, +lines^2 for clears (so 4 lines at
+    once is worth way more than 4 singles), and losing costs 200.
+  * What it learns toward is the Bellman equation,
+        V(board) = reward + gamma * V(next board)
+    Every move goes into a replay memory and the network trains on random
+    batches pulled from it.
 
-The network is a 3 layer perceptron written in NumPy (forward pass, backprop,
-and the Adam optimizer), so it has no heavy dependencies.
+The network is a 3 layer perceptron we wrote in NumPy (forward pass, backprop,
+and the Adam optimizer), so there's no big library like PyTorch needed.
 """
 
 import csv
@@ -34,8 +36,8 @@ from ai.simulator import PieceGenerator
 
 DEFAULT_DQN_PATH = Path(__file__).parent / "weights" / "dqn_model.npz"
 
-# Rough maximums for each feature so the network sees inputs around 0 to 1.
-# Order matches FEATURE_NAMES in board.py.
+# rough max for each feature so the network gets inputs around 0 to 1
+# same order as FEATURE_NAMES in board.py
 FEATURE_SCALE = np.array([4, 200, 20, 100, 100, 100, 200], dtype=np.float64)
 
 
@@ -43,12 +45,10 @@ def features_array(board: Board, lines: int) -> np.ndarray:
     return np.array(board_features(board, lines), dtype=np.float64) / FEATURE_SCALE
 
 
-# ---------------------------------------------------------------------------
 # Neural network
-# ---------------------------------------------------------------------------
 
 class ValueNetwork:
-    """Fully connected network: features -> 64 ReLU -> 64 ReLU -> 1 value."""
+    """Fully connected network. 7 features in, two hidden layers of 64 with ReLU, 1 value out."""
 
     def __init__(self, sizes=(NUM_FEATURES, 64, 64, 1), lr: float = 1e-3, seed: int = 0):
         rng = np.random.default_rng(seed)
@@ -56,7 +56,7 @@ class ValueNetwork:
         self.lr = lr
         self.W = [rng.normal(0, np.sqrt(2 / a), (a, b)) for a, b in zip(sizes[:-1], sizes[1:])]
         self.b = [np.zeros(b) for b in sizes[1:]]
-        # Adam optimizer state
+        # stuff the Adam optimizer keeps track of
         self.t = 0
         self.mW = [np.zeros_like(w) for w in self.W]
         self.vW = [np.zeros_like(w) for w in self.W]
@@ -72,8 +72,8 @@ class ValueNetwork:
         return h[:, 0]
 
     def train_step(self, X: np.ndarray, targets: np.ndarray) -> float:
-        """One gradient step of mean squared error. Returns the loss."""
-        # forward pass, keeping each layer's output for backprop
+        """Does one gradient step on mean squared error and gives back the loss."""
+        # forward pass, saving each layer's output since backprop needs them
         activations = [X]
         h = X
         for i, (W, b) in enumerate(zip(self.W, self.b)):
@@ -128,15 +128,13 @@ class ValueNetwork:
         return net
 
 
-# ---------------------------------------------------------------------------
 # Agent
-# ---------------------------------------------------------------------------
 
 class DQNAgent:
-    """Plays Tetris by picking the placement whose resulting board the network values most.
+    """Plays Tetris by picking whichever spot leads to the board the network likes most.
 
-    Has the same best_move interface as TetrisAgent, so the simulator, benchmark,
-    and game can use either one.
+    It has the same best_move setup as TetrisAgent, so the simulator, the benchmark,
+    and the game can use either one.
     """
 
     def __init__(self, network: ValueNetwork | None = None, epsilon: float = 0.0, seed: int | None = None):
@@ -165,33 +163,31 @@ class DQNAgent:
                     lines, score, new_board)
 
 
-# ---------------------------------------------------------------------------
 # Training
-# ---------------------------------------------------------------------------
 
 @dataclass
 class DQNConfig:
     episodes: int = 2000
-    max_pieces: int = 500          # cap per training game (not a loss, just the end of the episode)
-    gamma: float = 0.99            # how much future reward matters (0.99 looks about 100 moves ahead)
+    max_pieces: int = 500          # max pieces per training game (hitting it isn't a loss, the game just ends)
+    gamma: float = 0.99            # how much future reward matters, 0.99 looks around 100 moves ahead
     epsilon_start: float = 1.0
     epsilon_end: float = 0.0
-    epsilon_decay_fraction: float = 0.6  # explore less and less over the first 60% of episodes
+    epsilon_decay_fraction: float = 0.6  # explore less and less over the first 60% of games
     memory_size: int = 30_000
     batch_size: int = 512
     train_steps_per_episode: int = 8
-    min_memory: int = 2_000        # start learning once this many moves are stored
+    min_memory: int = 2_000        # don't start learning until we've stored this many moves
     learning_rate: float = 5e-4
-    report_every: int = 25         # episodes per progress report / graph point
+    report_every: int = 25         # games per progress update and graph point
     reward_per_piece: float = 1.0
-    line_reward: float = 1.0       # times lines^2
+    line_reward: float = 1.0       # multiplied by lines^2
     game_over_penalty: float = -200.0
     seed: int = 0
 
 
 @dataclass
 class DQNBlockStats:
-    episode: int          # last episode in this block
+    episode: int          # last game in this block
     avg_lines: float
     best_lines: int
     avg_pieces: float
@@ -218,7 +214,7 @@ class DQNTrainer:
         return cfg.epsilon_start + frac * (cfg.epsilon_end - cfg.epsilon_start)
 
     def play_episode(self, epsilon: float, seed: int) -> tuple[int, int]:
-        """Play one game, storing every transition in replay memory. Returns (lines, pieces)."""
+        """Plays one game and saves every move to replay memory. Gives back (lines, pieces)."""
         cfg = self.config
         agent = DQNAgent(self.network, epsilon=epsilon, seed=self.rng.randrange(1 << 30))
         gen = PieceGenerator(seed)
@@ -230,8 +226,8 @@ class DQNTrainer:
         while pieces < cfg.max_pieces:
             move = agent.best_move(board, current, upcoming)
             if move is None:
-                # Topped out: the current board has no legal placement left, so its
-                # value is just the game over penalty (nothing to bootstrap from).
+                # Topped out. There's nowhere left to put a piece, so this board is just
+                # worth the game over penalty and there's no next board to look at.
                 self.memory.append((state, state, cfg.game_over_penalty, True))
                 break
             reward = cfg.reward_per_piece + cfg.line_reward * move.lines_cleared ** 2
@@ -254,14 +250,14 @@ class DQNTrainer:
             next_states = np.stack([b[1] for b in batch])
             rewards = np.array([b[2] for b in batch])
             done = np.array([b[3] for b in batch], dtype=np.float64)
-            # V(state) should equal reward + gamma * V(next state), or just reward if the game ended
+            # V(state) should equal reward + gamma * V(next state), or just the reward if the game ended
             targets = rewards + cfg.gamma * self.network.predict(next_states) * (1 - done)
             losses.append(self.network.train_step(states, targets))
         return float(np.mean(losses))
 
     def train(self, log=print, on_block=None, should_stop=None) -> ValueNetwork | None:
-        """Run training. on_block(stats, network_params) is called every report_every episodes.
-        Returns the trained network, or None if should_stop() ended it early."""
+        """Runs training. on_block(stats, network_params) gets called every report_every games.
+        Gives back the trained network, or None if should_stop() ended it early."""
         cfg = self.config
         block_lines, block_pieces, block_losses = [], [], []
         best_block = -1.0
@@ -294,14 +290,14 @@ class DQNTrainer:
                     f"| epsilon {epsilon:.2f} | loss {stats.loss:8.3f} | {stats.seconds:6.1f}s")
                 if on_block is not None:
                     on_block(stats, self.network.copy_params())
-                # Training performance swings between blocks, so keep the best
-                # snapshot seen once exploration is over (epsilon 0).
+                # How well it plays jumps around between blocks, so we keep the best
+                # snapshot from after exploring is done (epsilon 0).
                 if epsilon == 0 and stats.avg_lines > best_block:
                     best_block = stats.avg_lines
                     self.network.save(self.out_dir / "dqn_model.npz")
                 block_lines, block_pieces, block_losses = [], [], []
 
-        if best_block < 0:  # exploration never finished (very short run)
+        if best_block < 0:  # exploring never finished (really short run)
             self.network.save(self.out_dir / "dqn_model.npz")
         return ValueNetwork.load(self.out_dir / "dqn_model.npz")
 

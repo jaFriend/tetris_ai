@@ -1,12 +1,13 @@
-"""The Tetris AI: search every possible move, score each resulting board, pick the best.
+"""The main Tetris AI. Tries every possible move, scores each board it would
+end up with, and picks the best one.
 
-Usage from the game:
+How the game uses it
 
     from ai.agent import TetrisAgent
     agent = TetrisAgent.from_file("ai/weights/best_weights.json")
     move = agent.best_move(board, current_piece, next_piece)
-    # move.shape is the rotated piece grid, move.column is its left column.
-    # Set the falling piece to move.shape, slide it to move.column, hard drop.
+    # move.shape is the rotated piece and move.column is its left column.
+    # Set the falling piece to move.shape, slide it to move.column, then hard drop.
 """
 
 import json
@@ -27,8 +28,8 @@ from ai.board import (
 )
 from ai.pieces import Shape
 
-# Baseline weights from Yiyuan Lee's well known Tetris AI write up (4 features),
-# mapped onto our feature list. Used as the "hand picked" comparison.
+# Weights from Yiyuan Lee's well known Tetris AI write up (he used 4 features),
+# lined up with our feature list. We use these as the hand picked baseline to compare against.
 HAND_PICKED_WEIGHTS: list[float] = [
     0.760666,   # lines_cleared
     -0.510066,  # aggregate_height
@@ -45,10 +46,10 @@ DEFAULT_WEIGHTS_PATH = Path(__file__).parent / "weights" / "best_weights.json"
 @dataclass
 class Move:
     piece: int
-    rotation: int      # index into ROTATIONS[piece]
+    rotation: int      # which rotation in ROTATIONS[piece]
     column: int        # left column of the rotated shape
-    row: int           # row where the top of the shape lands
-    shape: Shape       # the rotated shape grid, handy for the game to render
+    row: int           # row the top of the shape lands on
+    shape: Shape       # the rotated shape itself so the game can draw it
     lines_cleared: int
     score: float
     board_after: Board
@@ -59,7 +60,7 @@ def evaluate(weights: list[float], features: list[float]) -> float:
 
 
 def legal_placements(board: Board, piece: int):
-    """Yield (rotation index, column, row, new board, lines cleared) for every legal hard drop."""
+    """Goes through every legal hard drop and gives (rotation, column, row, new board, lines cleared)."""
     tops = column_tops(board)
     for rotation, info in enumerate(ROTATION_INFO[piece]):
         for column in range(BOARD_WIDTH - info.width + 1):
@@ -71,7 +72,7 @@ def legal_placements(board: Board, piece: int):
 
 
 class TetrisAgent:
-    """Picks moves using a weighted sum of board features."""
+    """Picks moves using a weighted sum of the board features."""
 
     def __init__(self, weights: list[float] | None = None, lookahead: bool = False):
         weights = list(weights) if weights is not None else list(HAND_PICKED_WEIGHTS)
@@ -93,10 +94,10 @@ class TetrisAgent:
         return evaluate(self.weights, board_features(board, lines))
 
     def best_move(self, board: Board, piece: int, next_piece: int | None = None) -> Move | None:
-        """Return the best move for `piece`, or None if every placement tops out.
+        """Gives back the best move for this piece, or None if every spot tops out.
 
-        With lookahead on and a next piece given, each move is judged by the best
-        board reachable after also placing the next piece.
+        If lookahead is on and we know the next piece, each move gets judged by the
+        best board we could get after placing the next piece too.
         """
         best: Move | None = None
         use_lookahead = self.lookahead and next_piece is not None
@@ -127,13 +128,13 @@ class TetrisAgent:
             if best is None or score > best:
                 best = score
         if best is None:
-            # The next piece cannot be placed at all, so this move loses the game.
+            # the next piece can't go anywhere, so this move would lose the game
             return float("-inf")
         return best
 
 
 class RandomAgent:
-    """Baseline that picks a random legal move."""
+    """Baseline that just picks a random legal move."""
 
     def __init__(self, seed: int | None = None):
         self.rng = random.Random(seed)

@@ -1,12 +1,12 @@
-"""Train the Deep Q Learning Tetris agent.
+"""Trains the Deep Q Learning Tetris agent.
 
-Examples:
+Examples
     python train_dqn.py
     python train_dqn.py --episodes 3000
 
-Outputs go to ai/weights/ by default:
+Everything saves to ai/weights/ by default
     dqn_model.npz      the trained network (evaluate.py and the game load this)
-    dqn_history.csv    average and best lines per block of episodes, for graphs
+    dqn_history.csv    average and best lines per block of games for graphs
 """
 
 import argparse

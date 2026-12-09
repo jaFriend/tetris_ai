@@ -1,8 +1,8 @@
-"""Headless Tetris used for training and benchmarking.
+"""Tetris without graphics, used for training and benchmarks.
 
-No graphics, no gravity, no timing. Each turn the agent picks a final placement
-and the piece is hard dropped there. This is thousands of times faster than the
-Pygame game, which is what makes genetic algorithm training practical.
+No drawing, no gravity, no timers. Each turn the AI picks where the piece goes
+and it just gets hard dropped there. This runs thousands of times faster than the
+Pygame version, which is the only reason training doesn't take forever.
 """
 
 import random
@@ -12,15 +12,15 @@ from dataclasses import dataclass
 from ai.board import Board, empty_board
 from ai.pieces import PIECE_IDS
 
-# Classic Nintendo scoring at level 0 for 1, 2, 3, and 4 lines.
+# Classic NES scoring at level 0 for clearing 1, 2, 3, or 4 lines
 LINE_SCORES = {0: 0, 1: 40, 2: 100, 3: 300, 4: 1200}
 
 
 class PieceGenerator:
-    """7 bag randomizer: every piece shows up once per shuffled bag of 7.
+    """7 bag randomizer, every piece shows up once in each shuffled bag of 7.
 
-    The same seed always produces the same piece sequence, so different AIs
-    can be compared on exactly the same games.
+    Same seed always gives the same pieces, so we can test different AIs on the
+    exact same games.
     """
 
     def __init__(self, seed: int | None = None):
@@ -51,9 +51,9 @@ class GameResult:
 
 def play_game(agent, seed: int | None = None, max_pieces: int = 500,
               board: Board | None = None) -> GameResult:
-    """Let an agent play one game until it tops out or places max_pieces pieces.
+    """Lets an AI play one game until it tops out or hits max_pieces.
 
-    `agent` is anything with best_move(board, piece, next_piece).
+    The agent can be anything that has best_move(board, piece, next_piece).
     """
     gen = PieceGenerator(seed)
     board = board if board is not None else empty_board()

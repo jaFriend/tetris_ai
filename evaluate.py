@@ -1,16 +1,16 @@
-"""Compare AIs on the same seeded games.
+"""Compares the AIs on the exact same seeded games.
 
     python evaluate.py                    # 100 games, 1000 piece cap
     python evaluate.py --games 50 --lookahead
 
-Agents compared:
+What gets compared
     random        picks a random legal move
-    hand_picked   fixed weights from a well known write up (baseline)
-    trained       weights from ai/weights/best_weights.json
-    trained+next  trained weights that also look at the next piece (with --lookahead)
-    dqn           Deep Q Learning network from ai/weights/dqn_model.npz
+    hand_picked   fixed weights from a well known write up (our baseline)
+    trained       our genetic algorithm weights from ai/weights/best_weights.json
+    trained+next  same weights but also looking at the next piece (with --lookahead)
+    dqn           our Deep Q Learning network from ai/weights/dqn_model.npz
 
-Writes per game results to ai/weights/evaluation_games.csv and a summary to
+Saves every game to ai/weights/evaluation_games.csv and the summary to
 ai/weights/evaluation_summary.csv.
 """
 
@@ -24,7 +24,7 @@ from ai.agent import DEFAULT_WEIGHTS_PATH, HAND_PICKED_WEIGHTS, RandomAgent, Tet
 from ai.dqn import DEFAULT_DQN_PATH, DQNAgent
 from ai.simulator import play_game
 
-TEST_SEED_START = 2_000_000  # never used in training or validation
+TEST_SEED_START = 2_000_000  # these seeds never get used in training or validation
 
 
 def make_agent(name: str, weights_path: str, seed: int, dqn_path: str = str(DEFAULT_DQN_PATH)):
