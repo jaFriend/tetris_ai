@@ -1,2 +1,3 @@
 pygame-ce==2.5.8
 pygame_gui==0.6.14
+numpy>=1.26

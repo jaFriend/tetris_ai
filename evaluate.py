@@ -8,6 +8,7 @@ Agents compared:
     hand_picked   fixed weights from a well known write up (baseline)
     trained       weights from ai/weights/best_weights.json
     trained+next  trained weights that also look at the next piece (with --lookahead)
+    dqn           Deep Q Learning network from ai/weights/dqn_model.npz
 
 Writes per game results to ai/weights/evaluation_games.csv and a summary to
 ai/weights/evaluation_summary.csv.
@@ -20,12 +21,13 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from ai.agent import DEFAULT_WEIGHTS_PATH, HAND_PICKED_WEIGHTS, RandomAgent, TetrisAgent
+from ai.dqn import DEFAULT_DQN_PATH, DQNAgent
 from ai.simulator import play_game
 
 TEST_SEED_START = 2_000_000  # never used in training or validation
 
 
-def make_agent(name: str, weights_path: str, seed: int):
+def make_agent(name: str, weights_path: str, seed: int, dqn_path: str = str(DEFAULT_DQN_PATH)):
     if name == "random":
         return RandomAgent(seed)
     if name == "hand_picked":
@@ -34,12 +36,14 @@ def make_agent(name: str, weights_path: str, seed: int):
         return TetrisAgent.from_file(weights_path)
     if name == "trained+next":
         return TetrisAgent.from_file(weights_path, lookahead=True)
+    if name == "dqn":
+        return DQNAgent.from_file(dqn_path)
     raise ValueError(name)
 
 
 def run_one(args):
-    name, weights_path, seed, max_pieces = args
-    r = play_game(make_agent(name, weights_path, seed), seed=seed, max_pieces=max_pieces)
+    name, weights_path, dqn_path, seed, max_pieces = args
+    r = play_game(make_agent(name, weights_path, seed, dqn_path), seed=seed, max_pieces=max_pieces)
     return name, r
 
 
@@ -48,6 +52,7 @@ def main():
     p.add_argument("--games", type=int, default=100)
     p.add_argument("--max-pieces", type=int, default=1000)
     p.add_argument("--weights", default=str(DEFAULT_WEIGHTS_PATH))
+    p.add_argument("--dqn", default=str(DEFAULT_DQN_PATH), help="Deep Q Learning model file")
     p.add_argument("--lookahead", action="store_true", help="also test trained weights with next piece lookahead (slower)")
     p.add_argument("--out", default="ai/weights")
     args = p.parse_args()
@@ -59,9 +64,11 @@ def main():
             agents.append("trained+next")
     else:
         print(f"No trained weights at {args.weights}, run train.py first. Comparing baselines only.")
+    if Path(args.dqn).exists():
+        agents.append("dqn")
 
     seeds = [TEST_SEED_START + i for i in range(args.games)]
-    jobs = [(a, args.weights, s, args.max_pieces) for a in agents for s in seeds]
+    jobs = [(a, args.weights, args.dqn, s, args.max_pieces) for a in agents for s in seeds]
     with ProcessPoolExecutor() as pool:
         results = list(pool.map(run_one, jobs))
 

@@ -137,5 +137,46 @@ class TestGenetic(unittest.TestCase):
             self.assertIsNotNone(agent.best_move(empty_board(), T))
 
 
+class TestDQN(unittest.TestCase):
+    def test_backprop_matches_numeric_gradient(self):
+        import numpy as np
+        from ai.dqn import ValueNetwork
+        net = ValueNetwork((3, 5, 4, 1), lr=0.0, seed=1)
+        X, y = np.random.default_rng(0).random((6, 3)), np.random.default_rng(1).random(6)
+
+        def loss():
+            return float(np.mean((net.predict(X) - y) ** 2))
+
+        eps = 1e-6
+        net.W[0][1, 2] += eps; lp = loss()
+        net.W[0][1, 2] -= 2 * eps; lm = loss()
+        net.W[0][1, 2] += eps
+        numeric = (lp - lm) / (2 * eps)
+
+        before = net.W[0][1, 2]
+        net.lr = 1.0
+        net.t = 0
+        net.train_step(X, y)
+        # first Adam step moves each weight by lr * sign(gradient)
+        self.assertAlmostEqual(before - net.W[0][1, 2], np.sign(numeric), places=4)
+
+    def test_network_can_fit(self):
+        import numpy as np
+        from ai.dqn import ValueNetwork
+        net = ValueNetwork((3, 32, 1), lr=1e-2)
+        X = np.random.default_rng(0).random((256, 3))
+        for _ in range(300):
+            loss = net.train_step(X, X.sum(axis=1))
+        self.assertLess(loss, 0.01)
+
+    def test_tiny_dqn_training_run(self):
+        from ai.dqn import DQNAgent, DQNConfig, DQNTrainer
+        with tempfile.TemporaryDirectory() as out:
+            cfg = DQNConfig(episodes=30, max_pieces=50, min_memory=100, batch_size=64, report_every=10)
+            DQNTrainer(cfg, out).train(log=lambda *_: None)
+            agent = DQNAgent.from_file(f"{out}/dqn_model.npz")
+            self.assertIsNotNone(agent.best_move(empty_board(), T, I))
+
+
 if __name__ == "__main__":
     unittest.main()

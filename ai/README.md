@@ -1,4 +1,4 @@
-# Tetris AI (move search, board evaluation, genetic algorithm)
+# Tetris AI (move search, board evaluation, genetic algorithm, Deep Q Learning)
 
 This folder is the AI half of the project. It runs headless (no Pygame), so it
 trains fast, and the game only needs to call one method to let the AI play.
@@ -12,9 +12,11 @@ trains fast, and the game only needs to call one method to let the AI play.
 | `ai/agent.py` | `TetrisAgent` (move search + evaluation function), `RandomAgent` baseline |
 | `ai/simulator.py` | Headless game with a seeded 7 bag randomizer, used for training and testing |
 | `ai/genetic.py` | Genetic algorithm that evolves the feature weights |
+| `ai/dqn.py` | Deep Q Learning: NumPy neural network, replay memory, training loop |
 | `ai/weights/` | Trained weights, training history, and benchmark results |
-| `train.py` | Command line training |
-| `evaluate.py` | Benchmark random vs hand picked vs trained on the same seeded games |
+| `train.py` | Command line genetic algorithm training |
+| `train_dqn.py` | Command line Deep Q Learning training |
+| `evaluate.py` | Benchmark random vs hand picked vs GA vs DQN on the same seeded games |
 | `watch_ai.py` | Watch the AI play in the terminal |
 | `tests/test_ai.py` | Unit tests (`python -m unittest discover tests`) |
 
@@ -42,13 +44,49 @@ python train.py --fitness score         # chase 4 line clears instead of surviva
 python train.py --resume                # continue a stopped run
 ```
 
+## Deep Q Learning
+
+The genetic algorithm learns 7 weights for a fixed formula. Deep Q Learning instead
+trains a neural network (7 inputs, two hidden layers of 64, 1 output) to predict how
+good a board is, using reinforcement learning.
+
+1. The move search is the same: every rotation and column is tried.
+2. The network scores each resulting board and the agent picks the highest. Early in
+   training it often picks random moves instead (exploration, epsilon greedy), and this
+   drops to 0% over the first 60% of training games.
+3. Rewards: +1 per piece placed, +lines^2 for clears (4 lines at once = 16), -200 for topping out.
+4. Every move is stored in a replay memory. After each game the network trains on random
+   batches using the Bellman target: value(board) = reward + 0.99 * value(next board).
+5. The best snapshot seen after exploration ends is saved.
+
+The network, backpropagation, and Adam optimizer are written in NumPy in `ai/dqn.py`.
+
+```
+python train_dqn.py                     # 2000 training games, about 3.5 min on one core
+```
+
+Things we found while tuning it:
+
+* With gamma 0.95 and a small game over penalty (-5) it only reached about 6 lines per game.
+  The network learned that tall boards are worth more, because tall boards have nearly full
+  rows about to clear, and it only looked about 20 moves ahead, so dying later barely mattered.
+* Raising gamma to 0.99 (about 100 moves ahead) and the penalty to -200 fixed it.
+* A big line reward (10 * lines^2) made it greedy for clears and it topped out more.
+  1 * lines^2 worked better.
+
 ## Results (100 unseen games, 1000 piece cap)
 
-| Agent | Avg lines | Topped out | ms per move |
-| --- | --- | --- | --- |
-| Random moves | 0.1 | 100% | 0.08 |
-| Hand picked weights (Yiyuan Lee) | 387.1 | 6% | 0.41 |
-| **Genetic algorithm (ours)** | **397.0** | **0%** | 0.40 |
+| Agent | Avg lines | Avg score | 4 line clears per game | Topped out | ms per move |
+| --- | --- | --- | --- | --- | --- |
+| Random moves | 0.1 | 4 | 0.0 | 100% | 0.07 |
+| Hand picked weights (Yiyuan Lee) | 387.1 | 16,925 | 0.3 | 6% | 0.32 |
+| **Genetic algorithm (ours)** | **397.0** | 16,836 | 0.1 | **0%** | 0.31 |
+| **Deep Q Learning (ours)** | 393.6 | **21,148** | **2.3** | **0%** | 0.42 |
+
+Both of our AIs never topped out. The genetic algorithm clears slightly more lines, while
+Deep Q Learning scores about 25% more points because it learned to keep a column open and
+set up 4 line clears (Tetrises), which score the most. The GA trains in about 10 minutes
+on 2 cores, and the DQN in about 3.5 minutes on 1 core.
 
 The GA starts from random weights (generation 0 average was 21.5 lines) and passes
 the hand picked baseline within about 5 generations. `ai/weights/training_history.csv`
@@ -72,8 +110,8 @@ playing live, and the right side has a live graph of best and average fitness pe
 | Start Training | Runs the genetic algorithm in the background. After each generation the board switches to that generation's best AI. |
 | Stop | Stops training within a second |
 | Speed | How many pieces per second the demo board plays (2 to 150) |
-| Mode | Full (15 generations, about the same as `train.py`) or Quick (10 smaller generations for a short live demo) |
-| Saved Results | Shows the graph from the saved run in `ai/weights/` and has the trained champion play |
+| Mode | GA Full (15 generations, same as `train.py`), GA Quick (10 smaller generations for a short demo), or DQN (2000 training games, same as `train_dqn.py`) |
+| Saved Results | Shows the saved run for the current mode from `ai/weights/` and has the trained AI play |
 
 Runs started from the screen save to `ai/weights/ui_run/`, so they never overwrite the main trained weights.
 
