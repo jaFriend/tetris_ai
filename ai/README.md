@@ -62,6 +62,21 @@ right away.
 Training on score instead of lines gives slightly more 4 line clears but topped out
 in about 11% of long games, because it learns to stack high.
 
+## Train AI screen
+
+`python main.py` then **Train AI** opens a split view. The left side has the current best AI
+playing live, and the right side has a live graph of best and average fitness per generation.
+
+| Button | What it does |
+| --- | --- |
+| Start Training | Runs the genetic algorithm in the background. After each generation the board switches to that generation's best AI. |
+| Stop | Stops training within a second |
+| Speed | How many pieces per second the demo board plays (2 to 150) |
+| Mode | Full (15 generations, about the same as `train.py`) or Quick (10 smaller generations for a short live demo) |
+| Saved Results | Shows the graph from the saved run in `ai/weights/` and has the trained champion play |
+
+Runs started from the screen save to `ai/weights/ui_run/`, so they never overwrite the main trained weights.
+
 ## Using the AI in the Pygame game
 
 ```python

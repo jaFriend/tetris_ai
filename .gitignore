@@ -52,3 +52,4 @@ crash.txt
 
 # AI training checkpoints
 ai/weights/checkpoint.json
+ai/weights/ui_run/

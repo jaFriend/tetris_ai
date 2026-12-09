@@ -19,13 +19,17 @@ import json
 import math
 import random
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ai.agent import TetrisAgent
 from ai.board import FEATURE_NAMES, NUM_FEATURES
 from ai.simulator import play_game
+
+class TrainingStopped(Exception):
+    """Raised inside train() when should_stop() returns True."""
+
 
 # Seeds used to pick the final champion. Training seeds never overlap these.
 VALIDATION_SEED_START = 1_000_000
@@ -168,11 +172,22 @@ class GeneticTrainer:
 
     # -- main loop -----------------------------------------------------------
 
-    def evaluate_population(self, pool, seeds: list[int]):
+    def evaluate_population(self, pool, seeds: list[int], should_stop=None):
         cfg = self.config
-        jobs = [(ind.weights, seeds, cfg.max_pieces, cfg.fitness) for ind in self.population]
-        for ind, (fit, lines, score, pieces) in zip(self.population, pool.map(evaluate_weights, jobs)):
-            ind.fitness, ind.avg_lines, ind.avg_score, ind.avg_pieces = fit, lines, score, pieces
+        futures = {
+            pool.submit(evaluate_weights, (ind.weights, seeds, cfg.max_pieces, cfg.fitness)): ind
+            for ind in self.population
+        }
+        pending = set(futures)
+        while pending:
+            if should_stop is not None and should_stop():
+                for f in pending:
+                    f.cancel()
+                raise TrainingStopped
+            done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+            for f in done:
+                ind = futures[f]
+                ind.fitness, ind.avg_lines, ind.avg_score, ind.avg_pieces = f.result()
 
     def next_generation(self) -> list[Individual]:
         cfg = self.config
@@ -185,7 +200,14 @@ class GeneticTrainer:
             children.append(Individual(child))
         return children
 
-    def train(self, resume: bool = False, log=print) -> Individual:
+    def train(self, resume: bool = False, log=print, on_generation=None,
+              should_stop=None) -> Individual | None:
+        """Run the whole training loop.
+
+        on_generation(stats) is called after every generation (the Train AI screen
+        uses it to update the graph). should_stop() is checked while training; if it
+        returns True, training stops early and this returns None.
+        """
         cfg = self.config
         if not (resume and self.load_checkpoint()):
             self.population = [Individual(random_weights(self.rng)) for _ in range(cfg.population_size)]
@@ -194,11 +216,12 @@ class GeneticTrainer:
         else:
             log(f"Resuming at generation {self.start_generation}")
 
-        with ProcessPoolExecutor(max_workers=cfg.workers) as pool:
+        pool = ProcessPoolExecutor(max_workers=cfg.workers)
+        try:
             for gen in range(self.start_generation, cfg.generations):
                 t0 = time.perf_counter()
                 seeds = [gen * 1000 + i for i in range(cfg.games_per_eval)]
-                self.evaluate_population(pool, seeds)
+                self.evaluate_population(pool, seeds, should_stop)
 
                 ranked = sorted(self.population, key=lambda ind: ind.fitness, reverse=True)
                 best = ranked[0]
@@ -216,12 +239,19 @@ class GeneticTrainer:
                 self.write_history_csv()
                 log(f"gen {gen:3d} | best {stats.best_fitness:9.1f} | avg {stats.avg_fitness:9.1f} "
                     f"| best lines {stats.best_avg_lines:6.1f} | {stats.seconds:5.1f}s")
+                if on_generation is not None:
+                    on_generation(stats)
 
                 if gen < cfg.generations - 1:
                     self.population = self.next_generation()
                 self.save_checkpoint(gen + 1)
 
             champion = self.pick_champion(pool, log)
+        except TrainingStopped:
+            log("Training stopped early")
+            return None
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
 
         self.save_weights(champion)
         return champion
