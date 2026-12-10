@@ -53,4 +53,7 @@ class Application:
 
             pygame.display.flip()
 
+        # Let the current scene clean up (for example, stop AI training) before closing.
+        if self.current_scene is not None:
+            self.current_scene.on_exit()
         pygame.quit()
